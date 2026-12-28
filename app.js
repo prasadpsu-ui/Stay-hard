@@ -14,7 +14,7 @@
     th.innerHTML = (h+1) + "<small>" + pad(h) + ":00</small>";
     tr.appendChild(th);
     for (let q = 0; q < 4; q++){
-      const td = document.createElement("td"); td.className = q % 2 ? "c odd" : "c half";
+      const td = document.createElement("td"); td.className = q % 2 ? "c odd" : "c half"; if (!(q % 2)) td.colSpan = 2;
       const ta = document.createElement("textarea");
       const key = h + "-" + q; ta.dataset.k = key; ta.readOnly = true; ta.rows = 1; ta.autocomplete = "off"; ta.setAttribute("autocomplete", "off");
       ta.setAttribute("aria-label", "Hour " + (h+1) + ", " + pad(h) + ":" + pad(q*15));
@@ -37,7 +37,7 @@
   let backend = null;        // {load(date, cb) -> unsub, save(date, cells) -> Promise}
   let unsub = null, saveTimer = null, saving = null, loadTimer = null;
   let tab = "stay";
-  // Stay Hard shows 30-minute slots. Each slot covers two stored quarter-hours (h-0 + h-1, h-2 + h-3),
+  // Stay Hard and Market show 30-minute slots. Each slot covers two stored quarter-hours (h-0 + h-1, h-2 + h-3),
   // so days recorded in 15-minute blocks keep their exact values and reports stay correct.
   const cellVal = k => String(cells[k] || "").trim();
   const slotOf = k => { const [h, q] = k.split("-").map(Number), a = q - q % 2; return [h + "-" + a, h + "-" + (a+1)]; };
@@ -50,13 +50,10 @@
   const docId = d => tab === "ms" ? "ms-" + d : d;
 
   function fill(){
-    if (tab === "stay"){ for (const k in areas) if (slotOf(k)[0] === k) show(k); return; }
     for (const k in areas){
-      const ta = areas[k];
-      if (document.activeElement === ta || dirty.has(k)) continue;
-      const v = cells[k] || "";
-      if (ta.value !== v){ ta.value = v; }
-      grow(ta); tint(k);
+      if (slotOf(k)[0] !== k) continue;
+      if (tab !== "stay" && (document.activeElement === areas[k] || dirty.has(k))) continue;   // don't disturb typing
+      show(k);
     }
   }
   let editable = false;
@@ -66,7 +63,7 @@
   function paintNow(scroll){
     const now = new Date(); const isToday = curDate === ymd(now);
     const isPastDay = curDate < ymd(now);
-    const H = now.getHours(), Q = tab === "stay" ? Math.floor(now.getMinutes()/30)*2 : Math.floor(now.getMinutes()/15);
+    const H = now.getHours(), Q = Math.floor(now.getMinutes()/30)*2;
     grid.querySelectorAll("tr").forEach(tr => {
       const h = +tr.dataset.h;
       tr.classList.toggle("nowrow", isToday && h === H);
@@ -177,7 +174,7 @@
   });
   grid.addEventListener("input", e => {
     const ta = e.target; if (ta.tagName !== "TEXTAREA") return;
-    const k = ta.dataset.k; cells[k] = ta.value; dirty.add(k); grow(ta); scheduleSave();
+    slotOf(ta.dataset.k).forEach(k => { cells[k] = ta.value; dirty.add(k); }); grow(ta); scheduleSave();
   });
   grid.addEventListener("focusout", e => { if (e.target.tagName === "TEXTAREA" && dirty.size) flush(); });
   window.addEventListener("pagehide", () => { if (dirty.size) flush(); });
@@ -243,9 +240,9 @@
   function paintSessions(){
     const on = tab === "ms"; const wins = on ? sessionWindows(curDate) : [];
     const base = parseYmd(curDate);
-    for (let h = 0; h < 24; h++) for (let q = 0; q < 4; q++){
+    for (let h = 0; h < 24; h++) for (let q = 0; q < 4; q += 2){
       const ta = areas[h+"-"+q], td = ta.parentNode, tags = td.firstChild;
-      const s = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, q*15).getTime(), e = s + 15*60000;
+      const s = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, q*15).getTime(), e = s + 30*60000;
       const hit = []; for (const w of wins) if (s < w.b && e > w.a && !hit.includes(w.s)) hit.push(w.s);
       tags.textContent = "";
       hit.forEach(S => { const p = document.createElement("span"); p.className = "pill p-"+S.k; p.textContent = S.name; tags.appendChild(p); });
@@ -355,8 +352,7 @@
 
   // ---- Tabs ----
   function showTab(t){
-    tab = t; const stay = t === "stay"; document.body.classList.toggle("stay", stay);
-    document.querySelectorAll("#gridHead th.half, #grid td.half").forEach(c => { c.colSpan = stay ? 2 : 1; });
+    tab = t;
     document.body.classList.toggle("ms", t === "ms"); document.body.classList.toggle("rep", t === "rep"); document.body.classList.toggle("cx", t === "cx");
     document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
     $("title").textContent = t === "ms" ? "Market" : t === "rep" ? "Report" : t === "cx" ? "Compounding effect" : "Stay Hard";

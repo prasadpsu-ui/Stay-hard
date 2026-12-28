@@ -14,7 +14,7 @@
     th.innerHTML = (h+1) + "<small>" + pad(h) + ":00</small>";
     tr.appendChild(th);
     for (let q = 0; q < 4; q++){
-      const td = document.createElement("td"); td.className = "c";
+      const td = document.createElement("td"); td.className = q % 2 ? "c odd" : "c half";
       const ta = document.createElement("textarea");
       const key = h + "-" + q; ta.dataset.k = key; ta.readOnly = true; ta.rows = 1; ta.autocomplete = "off"; ta.setAttribute("autocomplete", "off");
       ta.setAttribute("aria-label", "Hour " + (h+1) + ", " + pad(h) + ":" + pad(q*15));
@@ -37,9 +37,20 @@
   let backend = null;        // {load(date, cb) -> unsub, save(date, cells) -> Promise}
   let unsub = null, saveTimer = null, saving = null, loadTimer = null;
   let tab = "stay";
+  // Stay Hard shows 30-minute slots. Each slot covers two stored quarter-hours (h-0 + h-1, h-2 + h-3),
+  // so days recorded in 15-minute blocks keep their exact values and reports stay correct.
+  const cellVal = k => String(cells[k] || "").trim();
+  const slotOf = k => { const [h, q] = k.split("-").map(Number), a = q - q % 2; return [h + "-" + a, h + "-" + (a+1)]; };
+  const slotVals = k => [...new Set(slotOf(k).map(cellVal).filter(Boolean))];   // two values only on old 15-minute days
+  function show(k){
+    const [a, b] = slotOf(k), t = slotVals(k).join(" / ");
+    if (areas[a].value !== t) areas[a].value = t;
+    areas[b].value = ""; grow(areas[a]); tint(a);
+  }
   const docId = d => tab === "ms" ? "ms-" + d : d;
 
   function fill(){
+    if (tab === "stay"){ for (const k in areas) if (slotOf(k)[0] === k) show(k); return; }
     for (const k in areas){
       const ta = areas[k];
       if (document.activeElement === ta || dirty.has(k)) continue;
@@ -55,7 +66,7 @@
   function paintNow(scroll){
     const now = new Date(); const isToday = curDate === ymd(now);
     const isPastDay = curDate < ymd(now);
-    const H = now.getHours(), Q = Math.floor(now.getMinutes()/15);
+    const H = now.getHours(), Q = tab === "stay" ? Math.floor(now.getMinutes()/30)*2 : Math.floor(now.getMinutes()/15);
     grid.querySelectorAll("tr").forEach(tr => {
       const h = +tr.dataset.h;
       tr.classList.toggle("nowrow", isToday && h === H);
@@ -79,7 +90,7 @@
   let sleepReady = false, sleepBusy = false, sleepState = null;   // {since, done:[nights]}
   async function fillBlank(date, keys){
     if (tab === "stay" && date === curDate && loaded){
-      let n = 0; keys.forEach(k => { if (!areas[k].value.trim()){ setValue(k, SLEEP); n++; } }); return n;
+      let n = 0; keys.forEach(k => { if (!cellVal(k)){ setValue(k, SLEEP); n++; } }); return n;
     }
     const c = Object.assign({}, await backend.getCells(date)); let n = 0;
     keys.forEach(k => { if (!(typeof c[k] === "string" && c[k].trim())){ c[k] = SLEEP; n++; } });
@@ -127,7 +138,7 @@
     let n = 0;
     for (let h = 0; h < 24; h++) for (let q = 0; q < 4; q++){
       const k = h + "-" + q;
-      if (k === pkKey || areas[k].value.trim()) continue;
+      if ((pkKey && slotOf(pkKey).includes(k)) || cellVal(k)) continue;
       setValue(k, WASTED); n++;
     }
     if (n) addOpt(WASTED);
@@ -145,7 +156,7 @@
     saving = backend.save(id, body);
     try {
       await saving;
-      if (id === docId(curDate)) sent.forEach(k => { if (areas[k].value === (cells[k] || "")) dirty.delete(k); });
+      if (id === docId(curDate)) sent.forEach(k => { if ((cells[k] || "") === (body[k] || "")) dirty.delete(k); });
       setStatus(dirty.size ? "Unsaved…" : backend.label);
       if (dirty.size) saveTimer = setTimeout(flush, 700);
     } catch(e){
@@ -162,7 +173,7 @@
   grid.addEventListener("keydown", e => {
     if (tab !== "stay" || e.target.tagName !== "TEXTAREA") return;
     if (e.key === "Enter" || e.key === " "){ e.preventDefault(); if (editable) openStayPicker(e.target.dataset.k, e.target.parentNode); }
-    else if ((e.key === "Delete" || e.key === "Backspace") && editable){ e.preventDefault(); setValue(e.target.dataset.k, ""); }
+    else if ((e.key === "Delete" || e.key === "Backspace") && editable){ e.preventDefault(); setSlot(e.target.dataset.k, ""); }
   });
   grid.addEventListener("input", e => {
     const ta = e.target; if (ta.tagName !== "TEXTAREA") return;
@@ -193,8 +204,8 @@
     loadTimer = setTimeout(() => { if (!got){ setEditable(true); setStatus("Can't reach saved data yet – edits will retry", true); } }, 10000);
     unsub = backend.load(id, (data, final) => {
       if (id !== docId(curDate)) return;
-      cells = Object.assign({}, data || {});
-      dirty.forEach(k => { cells[k] = areas[k].value; });
+      const mine = cells; cells = Object.assign({}, data || {});
+      dirty.forEach(k => { cells[k] = mine[k] || ""; });
       fill();
       if (!got){ got = true; setEditable(true); }
       if (final){ loaded = true; autoWaste(); clearTimeout(loadTimer); if (!saving && !dirty.size) setStatus(backend.label); }
@@ -262,11 +273,16 @@
   const lc = x => x.toLowerCase();
   const hue = v => { let h = 2166136261; for (const c of lc(v.trim())) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return Math.round(((h % 1000) / 1000) * 24) * 15 % 360; };
   const colorOf = v => lc(v.trim()) === "wasted" ? "hsl(0 80% var(--chipL))" : "hsl(" + hue(v) + " 70% var(--chipL))";
-  function tint(k){ if (tab !== "stay") return; const v = areas[k].value.trim(); areas[k].parentNode.style.background = v ? colorOf(v) : ""; }
-  function setValue(k, v){
-    const ta = areas[k]; if (ta.value === v) return;
-    ta.value = v; cells[k] = v; dirty.add(k); grow(ta); tint(k); scheduleSave();
+  function tint(k){
+    if (tab !== "stay") return; const v = slotVals(k);
+    areas[k].parentNode.style.background = !v.length ? "" : v.length === 1 ? colorOf(v[0])
+      : "linear-gradient(90deg," + colorOf(v[0]) + " 50%," + colorOf(v[1]) + " 50%)";
   }
+  function setValue(k, v){   // one stored quarter-hour
+    if ((cells[k] || "") === v) return;
+    cells[k] = v; dirty.add(k); show(k); scheduleSave();
+  }
+  function setSlot(k, v){ slotOf(k).forEach(x => setValue(x, v)); }   // a whole 30-minute slot
   function saveOpts(){
     const list = opts.slice();
     optsChain = optsChain.then(() => backend.saveOpts(list)).catch(() => setStatus("Couldn't save the list – check connection", true));
@@ -319,9 +335,9 @@
     pkKey = k;
     const [h, q] = k.split("-").map(Number);
     openPicker({
-      title: "Hour " + (h+1) + " · " + pad(h) + ":" + pad(q*15) + "–" + (q === 3 ? pad((h+1)%24) + ":00" : pad(h) + ":" + pad(q*15+15)),
-      list: () => opts, cur: () => areas[k].value.trim(), color: colorOf,
-      pick: v => { addOpt(v); setValue(k, v); }, del: v => delOpt(v), clear: () => setValue(k, ""), focusEl: areas[k]
+      title: "Hour " + (h+1) + " · " + pad(h) + ":" + pad(q*15) + "–" + (q === 2 ? pad((h+1)%24) + ":00" : pad(h) + ":30"),
+      list: () => opts, cur: () => { const [a, b] = slotOf(k).map(cellVal); return a === b ? a : ""; }, color: colorOf,
+      pick: v => { addOpt(v); setSlot(k, v); }, del: v => delOpt(v), clear: () => setSlot(k, ""), focusEl: areas[k]
     }, td);
   }
   function closePicker(){ const was = pkKey; pk = null; pkKey = null; $("pk").hidden = true; $("pkB").hidden = true; if (was) autoWaste(); else setTimeout(cxAutoFill, 0); }
@@ -339,7 +355,9 @@
 
   // ---- Tabs ----
   function showTab(t){
-    tab = t; document.body.classList.toggle("ms", t === "ms"); document.body.classList.toggle("rep", t === "rep"); document.body.classList.toggle("cx", t === "cx");
+    tab = t; const stay = t === "stay"; document.body.classList.toggle("stay", stay);
+    document.querySelectorAll("#gridHead th.half, #grid td.half").forEach(c => { c.colSpan = stay ? 2 : 1; });
+    document.body.classList.toggle("ms", t === "ms"); document.body.classList.toggle("rep", t === "rep"); document.body.classList.toggle("cx", t === "cx");
     document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
     $("title").textContent = t === "ms" ? "Market" : t === "rep" ? "Report" : t === "cx" ? "Compounding effect" : "Stay Hard";
     closePicker(); setEditable(editable);
@@ -357,7 +375,7 @@
   document.querySelectorAll(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
   window.addEventListener("hashchange", () => switchTab(tabFromHash()));
 
-  // ---- Report: time spent per unique Stay Hard value (1 block = 15 min) ----
+  // ---- Report: time spent per unique Stay Hard value (1 block = 30 min) ----
   let rPer = "day", rAnchor = ymd(new Date()), rFrom = null, rTo = null, rSeq = 0;
   const fmtDur = blocks => { const m = blocks * 15, h = Math.floor(m / 60), mm = m % 60; return h ? h + "h" + (mm ? " " + mm + "m" : "") : mm + "m"; };
   function rRange(){
@@ -422,11 +440,11 @@
       const t = document.createElement("span"); t.textContent = r.name; nm.append(dot, t); td0.appendChild(nm);
       const mk = (txt, cls) => { const td = document.createElement("td"); td.className = cls; td.textContent = txt; return td; };
       const bc = document.createElement("td"); bc.className = "barc"; const o = document.createElement("div"); o.className = "bar-o"; const i = document.createElement("div"); i.className = "bar-i"; i.style.width = (r.n*100/max) + "%"; o.appendChild(i); bc.appendChild(o);
-      tr.append(td0, mk(String(r.n), "num"), mk(fmtDur(r.n), "num"), mk((r.n*100/total).toFixed(1) + "%", "num"), bc);
+      tr.append(td0, mk(String(r.n/2), "num"), mk(fmtDur(r.n), "num"), mk((r.n*100/total).toFixed(1) + "%", "num"), bc);
       B.appendChild(tr);
     });
     renderTaskReport(docs, from, to);
-    $("rNote").textContent = "1 block = 15 minutes. Only days with at least one entry are counted. Blank blocks count as Wasted once that day reaches 23:58" + (filledByRule ? " (" + fmtDur(filledByRule) + " in this period)." : ".") + " Before 23:58 today, blank blocks are not counted.";
+    $("rNote").textContent = "1 block = 30 minutes. Only days with at least one entry are counted. Blank blocks count as Wasted once that day reaches 23:58" + (filledByRule ? " (" + fmtDur(filledByRule) + " in this period)." : ".") + " Before 23:58 today, blank blocks are not counted.";
   }
   document.querySelectorAll("#rPer button").forEach(b => b.onclick = () => {
     if (rPer === "custom" && b.dataset.p !== "custom") rAnchor = $("rTo").value || rAnchor;

@@ -402,7 +402,7 @@
     syncHdr();
   }
   const HASH = {stay:"stay-hard", ms:"market-sessions", rep:"report", cx:"compounding-effect", hrs:"hrs"};
-  const tabFromHash = () => { const h = location.hash.slice(1); return Object.keys(HASH).find(k => HASH[k] === h) || "stay"; };
+  const tabFromHash = () => { const h = location.hash.slice(1); const t = Object.keys(HASH).find(k => HASH[k] === h); return t && !$("tab-" + t).hidden ? t : "cx"; };
   async function switchTab(t){
     if (t === tab) return;
     if (dirty.size) await flush();

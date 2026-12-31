@@ -199,6 +199,7 @@
   /* Stay Hard and Market: two 30-minute slots per hour */
   #grid td.odd, #gridHead th.odd{display:none}
   #grid td.c:nth-last-child(2){border-right:0 !important}
+  .tab[hidden]{display:none !important}
   /* Hrs: session countdowns */
   #hrs{display:none;max-width:520px;margin:0 auto;padding:8px 12px 40px}
   body.hrs #hrs{display:block}
@@ -220,11 +221,12 @@
 <body>
 <header id="hdr">
   <div class="tabs" role="tablist">
-    <button class="tab" role="tab" id="tab-stay" data-tab="stay">Stay Hard</button>
-    <button class="tab" role="tab" id="tab-ms" data-tab="ms">Sessions</button>
     <button class="tab" role="tab" id="tab-cx" data-tab="cx">Compounding effect</button>
     <button class="tab" role="tab" id="tab-hrs" data-tab="hrs">Hrs</button>
     <button class="tab" role="tab" id="tab-rep" data-tab="rep">Report</button>
+    <!-- hidden tabs (kept so their data and logic still work) -->
+    <button class="tab" role="tab" id="tab-stay" data-tab="stay" hidden>Stay Hard</button>
+    <button class="tab" role="tab" id="tab-ms" data-tab="ms" hidden>Sessions</button>
   </div>
   <div class="bar">
     <h1 id="title">Stay Hard</h1>

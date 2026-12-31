@@ -199,14 +199,31 @@
   /* Stay Hard and Market: two 30-minute slots per hour */
   #grid td.odd, #gridHead th.odd{display:none}
   #grid td.c:nth-last-child(2){border-right:0 !important}
+  /* Hrs: session countdowns */
+  #hrs{display:none;max-width:520px;margin:0 auto;padding:8px 12px 40px}
+  body.hrs #hrs{display:block}
+  body.hrs main, body.hrs .bar .ctrl, body.hrs .meta{display:none}
+  .hclock{display:flex;justify-content:space-between;align-items:baseline;color:var(--muted);font-size:13px;margin:0 4px 10px}
+  .hclock b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:15px}
+  .hrow{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--hc);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+  .hrow .nm{flex:1;min-width:0}
+  .hrow h2{margin:0;font-size:16px;font-weight:700}
+  .hrow small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .hst{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+  .hrow.open .hst{background:var(--now-bg);color:var(--now-ink)} .hrow.closed .hst{background:var(--bg);color:var(--muted)}
+  .hrow .t{text-align:right}
+  .hrow .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .hrow .v{font-size:26px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .hrow.closed .v{color:var(--muted)}
 </style>
 </head>
 <body>
 <header id="hdr">
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-stay" data-tab="stay">Stay Hard</button>
-    <button class="tab" role="tab" id="tab-ms" data-tab="ms">Market</button>
+    <button class="tab" role="tab" id="tab-ms" data-tab="ms">Sessions</button>
     <button class="tab" role="tab" id="tab-cx" data-tab="cx">Compounding effect</button>
+    <button class="tab" role="tab" id="tab-hrs" data-tab="hrs">Hrs</button>
     <button class="tab" role="tab" id="tab-rep" data-tab="rep">Report</button>
   </div>
   <div class="bar">
@@ -259,6 +276,11 @@
   </div>
   <form class="cxadd" id="cxAddF"><input id="cxAdd" placeholder="Add a task…" autocomplete="off" enterkeyhint="done"><button class="primary" type="submit">Add</button></form>
   <div class="cxwrap"><table class="cxt" id="cxT"></table></div>
+</section>
+<section id="hrs" aria-label="Session countdowns">
+  <div class="hclock"><span>Your time</span><b id="hNow"></b></div>
+  <div id="hList"></div>
+  <div class="rnote" style="text-align:center">Asia 09:00–18:00 Tokyo · London 08:00–17:00 London · NY 08:00–17:00 New York · Mon–Fri, DST-aware</div>
 </section>
 <main>
   <table>

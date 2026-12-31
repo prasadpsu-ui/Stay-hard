@@ -265,6 +265,47 @@
     syncHdr();
   }
 
+
+  // ---- Hrs: live countdown to each session's end (or next open) ----
+  const HCOL = {asia:"#d97706", lon:"#2563eb", us:"#db2777"}, HNAME = {asia:"Asia", lon:"London", us:"NY"};
+  function zDate(ms, tz){
+    const p = {}; new Intl.DateTimeFormat("en-US", {timeZone: tz, year:"numeric", month:"2-digit", day:"2-digit"})
+      .formatToParts(new Date(ms)).forEach(x => p[x.type] = x.value);
+    return {y: +p.year, m: +p.month - 1, d: +p.day};
+  }
+  function sessWindow(S, now){   // current or next Mon–Fri window in the session's own zone
+    const b0 = zDate(now, S.tz);
+    for (let o = -1; o <= 7; o++){
+      const day = new Date(Date.UTC(b0.y, b0.m, b0.d + o)), wd = day.getUTCDay(); if (wd === 0 || wd === 6) continue;
+      const a = zoned(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), S.start, S.tz);
+      const b = zoned(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), S.end, S.tz);
+      if (now < b) return {a, b, open: now >= a};
+    }
+  }
+  const hms = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor(s % 3600 / 60)) + ":" + pad(s % 60); };
+  const hEls = {};
+  SESS.forEach(S => {
+    const r = document.createElement("div"); r.className = "hrow"; r.style.setProperty("--hc", HCOL[S.k]);
+    r.innerHTML = '<div class="nm"><h2>' + HNAME[S.k] + '<span class="hst"></span></h2><small></small></div><div class="t"><div class="lbl"></div><div class="v"></div></div>';
+    $("hList").appendChild(r);
+    hEls[S.k] = {r, st: r.querySelector(".hst"), sm: r.querySelector("small"), lbl: r.querySelector(".lbl"), v: r.querySelector(".v")};
+  });
+  function hrsTick(){
+    if (tab !== "hrs") return;
+    const now = Date.now();
+    $("hNow").textContent = new Date(now).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+    SESS.forEach(S => {
+      const w = sessWindow(S, now), e = hEls[S.k];
+      e.r.className = "hrow " + (w.open ? "open" : "closed");
+      e.st.textContent = w.open ? "OPEN" : "CLOSED";
+      const sameDay = new Date(now).toDateString() === new Date(w.a).toDateString();
+      e.sm.textContent = (sameDay ? "" : new Date(w.a).toLocaleDateString([], {weekday:"short"}) + " ") + hm(w.a) + " – " + hm(w.b) + " your time";
+      e.lbl.textContent = w.open ? "Ends in" : "Opens in";
+      e.v.textContent = hms((w.open ? w.b : w.a) - now);
+    });
+  }
+  setInterval(hrsTick, 1000);
+
   // ---- Stay Hard: dropdown picker with a saved, editable list of values ----
   let opts = [], optsChain = Promise.resolve(), pkKey = null, pkCell = null;
   const lc = x => x.toLowerCase();
@@ -353,20 +394,21 @@
   // ---- Tabs ----
   function showTab(t){
     tab = t;
-    document.body.classList.toggle("ms", t === "ms"); document.body.classList.toggle("rep", t === "rep"); document.body.classList.toggle("cx", t === "cx");
+    document.body.classList.toggle("ms", t === "ms"); document.body.classList.toggle("rep", t === "rep"); document.body.classList.toggle("cx", t === "cx"); document.body.classList.toggle("hrs", t === "hrs");
     document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
-    $("title").textContent = t === "ms" ? "Market" : t === "rep" ? "Report" : t === "cx" ? "Compounding effect" : "Stay Hard";
+    $("title").textContent = t === "ms" ? "Sessions" : t === "rep" ? "Report" : t === "cx" ? "Compounding effect" : t === "hrs" ? "Hrs" : "Stay Hard";
+    if (t === "hrs") hrsTick();
     closePicker(); setEditable(editable);
     syncHdr();
   }
-  const HASH = {stay:"stay-hard", ms:"market-sessions", rep:"report", cx:"compounding-effect"};
+  const HASH = {stay:"stay-hard", ms:"market-sessions", rep:"report", cx:"compounding-effect", hrs:"hrs"};
   const tabFromHash = () => { const h = location.hash.slice(1); return Object.keys(HASH).find(k => HASH[k] === h) || "stay"; };
   async function switchTab(t){
     if (t === tab) return;
     if (dirty.size) await flush();
     showTab(t);
     try { history.replaceState(null, "", "#" + HASH[t]); } catch(e){ location.hash = HASH[t]; }
-    if (t === "rep") runReport(); else if (t === "cx") loadCx(); else openDate(curDate);
+    if (t === "rep") runReport(); else if (t === "cx") loadCx(); else if (t === "hrs") hrsTick(); else openDate(curDate);
   }
   document.querySelectorAll(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
   window.addEventListener("hashchange", () => switchTab(tabFromHash()));

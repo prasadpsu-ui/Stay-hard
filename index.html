@@ -236,6 +236,8 @@
   .hrow.closed .v{color:var(--muted)}
   /* Compounding effect: task column 40% narrower (330→198px desktop, 195→117px mobile) */
   table.cxt .tk{width:198px !important;min-width:198px !important;max-width:198px !important}
+  .tkc textarea{width:0}   /* let the fixed column width win over the textarea's default width */
+  table.cxt thead th:not(.tk){width:auto !important}   /* date columns size to content so the task column keeps its width */
   @media (max-width:600px){
     table.cxt .tk{width:117px !important;min-width:117px !important;max-width:117px !important}
     .grip{font-size:15px;padding:10px 0 10px 4px}

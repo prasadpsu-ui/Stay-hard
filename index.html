@@ -234,6 +234,14 @@
   .hrow .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .hrow .v{font-size:26px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:.5px}
   .hrow.closed .v{color:var(--muted)}
+  /* Compounding effect: task column 40% narrower (330→198px desktop, 195→117px mobile) */
+  table.cxt .tk{width:198px !important;min-width:198px !important;max-width:198px !important}
+  @media (max-width:600px){
+    table.cxt .tk{width:117px !important;min-width:117px !important;max-width:117px !important}
+    .grip{font-size:15px;padding:10px 0 10px 4px}
+    .tkc .del{padding:2px 4px;font-size:12px}
+    .tkc textarea{font-size:12px !important;padding:8px 2px 8px 2px !important;line-height:1.25}
+  }
 </style>
 </head>
 <body>

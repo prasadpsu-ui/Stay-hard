@@ -200,6 +200,24 @@
   #grid td.odd, #gridHead th.odd{display:none}
   #grid td.c:nth-last-child(2){border-right:0 !important}
   .tab[hidden]{display:none !important}
+  .stay-sec{display:none !important}
+  /* Hrs: study counter */
+  .study{margin-top:22px}
+  .sgoal{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .sgoal .row1{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px;color:var(--muted)}
+  .sgoal b{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
+  .sgoal input{width:100px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+  .sgoal .bar-o{margin-top:10px;height:10px;border-radius:5px} .sgoal .bar-i{height:10px;border-radius:5px}
+  .study input[type=month]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px;min-height:36px}
+  table.st td{padding:6px 10px !important}
+  table.st td.sd{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ctr{display:inline-flex;align-items:center;gap:6px}
+  .ctr button{min-height:32px;width:34px;padding:0;font-size:18px;line-height:1;font-weight:700}
+  .ctr .cv{min-width:36px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+  .tin{width:84px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;text-align:right}
+  table.st tr.today td{background:var(--now-bg)}
+  table.st tr.sub td{font-weight:700;background:var(--bg)}
+  table.st tr.tot td{font-weight:800;border-top:2px solid var(--grid) !important}
   /* Hrs: session countdowns */
   #hrs{display:none;max-width:520px;margin:0 auto;padding:8px 12px 40px}
   body.hrs #hrs{display:block}
@@ -258,10 +276,10 @@
     <button id="rRefresh">Refresh</button>
   </div>
   <div class="rlabel" id="rLabel"></div>
-  <h3 class="rsec">Stay Hard · time spent</h3>
-  <div class="tiles" id="rTiles"></div>
-  <table class="rt"><thead><tr><th>Value</th><th class="num">Blocks</th><th class="num">Time</th><th class="num">Share</th><th class="barc"></th></tr></thead><tbody id="rBody"></tbody></table>
-  <div class="rnote" id="rNote"></div>
+  <h3 class="rsec stay-sec">Stay Hard · time spent</h3>
+  <div class="tiles stay-sec" id="rTiles"></div>
+  <table class="rt stay-sec"><thead><tr><th>Value</th><th class="num">Blocks</th><th class="num">Time</th><th class="num">Share</th><th class="barc"></th></tr></thead><tbody id="rBody"></tbody></table>
+  <div class="rnote stay-sec" id="rNote"></div>
   <h3 class="rsec">Compounding effect · task status</h3>
   <div class="rcwrap"><table class="rt rc"><thead id="rcHead"></thead><tbody id="rcBody"></tbody></table></div>
   <div class="rnote" id="rcNote"></div>
@@ -283,6 +301,20 @@
   <div class="hclock"><span>Your time</span><b id="hNow"></b></div>
   <div id="hList"></div>
   <div class="rnote" style="text-align:center">Asia 09:00–18:00 Tokyo · London 08:00–17:00 London · NY 08:00–17:00 New York · Mon–Fri, DST-aware</div>
+  <div class="study">
+    <h3 class="rsec">Study sessions</h3>
+    <div class="sgoal">
+      <div class="row1"><span>Done <b id="sDone">0</b></span><span>Goal <input id="sGoal" type="number" min="1" step="1" inputmode="numeric" aria-label="Goal sessions"></span><span>Left <b id="sLeft">0</b></span><span><b id="sPct">0%</b></span></div>
+      <div class="bar-o"><div class="bar-i" id="sBar"></div></div>
+    </div>
+    <div class="rctl">
+      <div class="seg" id="sMode"><button data-m="month" aria-pressed="true">Month</button><button data-m="range" aria-pressed="false">Date range</button></div>
+      <div class="nav" id="sMonthW"><button id="sPrev" aria-label="Previous month">&#8592;</button><input type="month" id="sMonth" aria-label="Month"><button id="sNext" aria-label="Next month">&#8594;</button><button id="sThis">This month</button></div>
+      <div class="nav" id="sRangeW" hidden><label>From <input type="date" id="sFrom"></label><label>To <input type="date" id="sTo"></label></div>
+    </div>
+    <table class="rt st"><thead><tr><th>Date</th><th class="num">Actual</th><th class="num">Target</th></tr></thead><tbody id="sBody"></tbody></table>
+    <div class="rnote" id="sMsg"></div>
+  </div>
 </section>
 <main>
   <table>

@@ -306,6 +306,108 @@
   }
   setInterval(hrsTick, 1000);
 
+  // ---- Hrs: study session counter (per-day actual + target, stored per month) ----
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const dLabel = d => { const x = parseYmd(d); return pad(x.getDate()) + "-" + MON[x.getMonth()] + "-" + String(x.getFullYear()).slice(2); };
+  const mLabel = ym => MON[+ym.slice(5, 7) - 1] + "-" + ym.slice(2, 4);
+  let study = {}, sGoal = 20000, sMode = "month", sMonth = ymd(new Date()).slice(0, 7), sFrom = null, sTo = null, sLoaded = false, sRefs = null;
+  const sTimers = {}, sChains = {};
+  const sGet = d => (study[d.slice(0, 7)] || {})[d] || {};
+  function sMsg(t, err){ const e = $("sMsg"); e.textContent = t; e.style.color = err ? "#dc2626" : ""; }
+  function sSet(d, k, v){
+    const ym = d.slice(0, 7), m = study[ym] = study[ym] || {}, e = m[d] = Object.assign({}, m[d]);
+    if (v) e[k] = v; else delete e[k];
+    if (!e.a && !e.t) delete m[d];
+    sSave(ym);
+  }
+  function sSave(ym){
+    clearTimeout(sTimers[ym]); sMsg("Saving…");
+    const id = sTimers[ym] = setTimeout(() => {
+      const body = {days: Object.assign({}, study[ym] || {}), updated: Date.now()};
+      sChains[ym] = (sChains[ym] || Promise.resolve()).then(() => backend.setDoc("study-" + ym, body))
+        .then(() => { if (sTimers[ym] === id) delete sTimers[ym]; if (!Object.keys(sTimers).length) sMsg(backend.label); })
+        .catch(() => sMsg("Save failed – check connection", true));
+    }, 500);
+  }
+  function sRange(){
+    if (sMode === "month"){ const [y, m] = sMonth.split("-").map(Number); return [sMonth + "-01", ymd(new Date(y, m, 0))]; }
+    let f = sFrom || ymd(new Date()), t = sTo || f; if (f > t) [f, t] = [t, f]; return [f, t];
+  }
+  async function loadStudy(){
+    if (!backend) return;
+    renderStudy(); sMsg("Loading…");
+    try {
+      const docs = await backend.listAll(), s = {};
+      docs.forEach(d => {
+        if (/^study-\d{4}-\d{2}$/.test(d.id) && d.data && d.data.days) s[d.id.slice(6)] = Object.assign({}, d.data.days);
+        if (d.id === "_study" && d.data && +d.data.goal > 0) sGoal = +d.data.goal;
+      });
+      Object.keys(sTimers).forEach(k => { if (study[k]) s[k] = study[k]; });   // keep unsent local edits
+      study = s; sLoaded = true; renderStudy(); sMsg(backend.label);
+    } catch(e){ sMsg("Couldn't load – reopen the tab to retry", true); }
+  }
+  function renderStudy(){
+    $("sGoal").value = sGoal; $("sGoal").disabled = !sLoaded; $("sMonth").value = sMonth;
+    const [from, to] = sRange(); $("sFrom").value = from; $("sTo").value = to;
+    $("sMonthW").hidden = sMode !== "month"; $("sRangeW").hidden = sMode !== "range";
+    document.querySelectorAll("#sMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === sMode)));
+    const B = $("sBody"), today = ymd(new Date()); B.textContent = ""; sRefs = {months: {}, from, to};
+    const row = cls => { const tr = document.createElement("tr"); if (cls) tr.className = cls; B.appendChild(tr); return tr; };
+    const cell = (tr, txt, cls) => { const c = document.createElement("td"); if (cls) c.className = cls; if (txt != null) c.textContent = txt; tr.appendChild(c); return c; };
+    let n = 0;
+    for (let d = from; d <= to && n < 400; d = addDays(d, 1), n++){
+      const ym = d.slice(0, 7), tr = row(d === today ? "today" : "");
+      cell(tr, dLabel(d), "sd");
+      const c = cell(tr, null, "num"), box = document.createElement("div"); box.className = "ctr";
+      const minus = document.createElement("button"); minus.type = "button"; minus.textContent = "−"; minus.setAttribute("aria-label", "Decrease " + dLabel(d));
+      const val = document.createElement("span"); val.className = "cv";
+      const plus = document.createElement("button"); plus.type = "button"; plus.textContent = "+"; plus.setAttribute("aria-label", "Increase " + dLabel(d));
+      box.append(minus, val, plus); c.appendChild(box);
+      const tc = cell(tr, null, "num"), inp = document.createElement("input");
+      inp.type = "number"; inp.min = "0"; inp.step = "1"; inp.inputMode = "numeric"; inp.className = "tin"; inp.setAttribute("aria-label", "Target for " + dLabel(d));
+      tc.appendChild(inp);
+      const e = sGet(d); val.textContent = e.a || 0; inp.value = e.t || "";
+      minus.disabled = plus.disabled = inp.disabled = !sLoaded;
+      minus.onclick = () => { const v = Math.max(0, (sGet(d).a || 0) - 1); sSet(d, "a", v); val.textContent = v; sTotals(); };
+      plus.onclick = () => { const v = (sGet(d).a || 0) + 1; sSet(d, "a", v); val.textContent = v; sTotals(); };
+      inp.addEventListener("change", () => { const v = Math.max(0, Math.floor(+inp.value || 0)); inp.value = v || ""; sSet(d, "t", v); sTotals(); });
+      const next = addDays(d, 1);
+      if (next.slice(0, 7) !== ym || next > to){ const mr = row("sub"); cell(mr, mLabel(ym)); sRefs.months[ym] = {a: cell(mr, "", "num"), t: cell(mr, "", "num")}; }
+    }
+    const tr = row("tot"); cell(tr, "Total"); sRefs.total = {a: cell(tr, "", "num"), t: cell(tr, "", "num")};
+    sTotals();
+  }
+  function sTotals(){
+    if (!sRefs) return;
+    const mt = {}; let A = 0, T = 0;
+    for (let d = sRefs.from; d <= sRefs.to; d = addDays(d, 1)){
+      const e = sGet(d), m = mt[d.slice(0, 7)] = mt[d.slice(0, 7)] || {a: 0, t: 0};
+      m.a += e.a || 0; m.t += e.t || 0; A += e.a || 0; T += e.t || 0;
+    }
+    const put = (ref, a, t) => { ref.a.textContent = a.toLocaleString() + (t ? " (" + Math.round(a * 100 / t) + "%)" : ""); ref.t.textContent = t.toLocaleString(); };
+    for (const ym in sRefs.months) put(sRefs.months[ym], mt[ym].a, mt[ym].t);
+    put(sRefs.total, A, T);
+    let all = 0; for (const ym in study) for (const d in study[ym]) all += study[ym][d].a || 0;
+    $("sDone").textContent = all.toLocaleString();
+    $("sLeft").textContent = Math.max(0, sGoal - all).toLocaleString();
+    $("sPct").textContent = (sGoal ? all * 100 / sGoal : 0).toFixed(1) + "%";
+    $("sBar").style.width = Math.min(100, sGoal ? all * 100 / sGoal : 0) + "%";
+  }
+  document.querySelectorAll("#sMode button").forEach(b => b.onclick = () => {
+    if (b.dataset.m === "range" && sMode === "month"){ const [f, t] = sRange(); sFrom = f; sTo = t; }
+    sMode = b.dataset.m; renderStudy();
+  });
+  const sShift = n => { const [y, m] = sMonth.split("-").map(Number); sMonth = ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); renderStudy(); };
+  $("sPrev").onclick = () => sShift(-1); $("sNext").onclick = () => sShift(1);
+  $("sThis").onclick = () => { sMonth = ymd(new Date()).slice(0, 7); renderStudy(); };
+  $("sMonth").addEventListener("change", e => { if (/^\d{4}-\d{2}$/.test(e.target.value)){ sMonth = e.target.value; renderStudy(); } });
+  $("sFrom").addEventListener("change", e => { if (e.target.value){ sFrom = e.target.value; renderStudy(); } });
+  $("sTo").addEventListener("change", e => { if (e.target.value){ sTo = e.target.value; renderStudy(); } });
+  $("sGoal").addEventListener("change", e => {
+    const v = Math.max(1, Math.floor(+e.target.value || 0)); sGoal = v; e.target.value = v; sTotals();
+    if (backend) backend.setDoc("_study", {goal: v, updated: Date.now()}).catch(() => sMsg("Couldn't save the goal – check connection", true));
+  });
+
   // ---- Stay Hard: dropdown picker with a saved, editable list of values ----
   let opts = [], optsChain = Promise.resolve(), pkKey = null, pkCell = null;
   const lc = x => x.toLowerCase();
@@ -408,7 +510,7 @@
     if (dirty.size) await flush();
     showTab(t);
     try { history.replaceState(null, "", "#" + HASH[t]); } catch(e){ location.hash = HASH[t]; }
-    if (t === "rep") runReport(); else if (t === "cx") loadCx(); else if (t === "hrs") hrsTick(); else openDate(curDate);
+    if (t === "rep") runReport(); else if (t === "cx") loadCx(); else if (t === "hrs"){ hrsTick(); loadStudy(); } else openDate(curDate);
   }
   document.querySelectorAll(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
   window.addEventListener("hashchange", () => switchTab(tabFromHash()));
@@ -746,6 +848,7 @@
     openDate(curDate);
     if (tab === "rep") runReport();
     if (tab === "cx") loadCx();
+    if (tab === "hrs") loadStudy();
   }
   init();
 })();

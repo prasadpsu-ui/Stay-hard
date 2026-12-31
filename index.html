@@ -239,7 +239,7 @@
   .tkc textarea{width:0}   /* let the fixed column width win over the textarea's default width */
   table.cxt thead th:not(.tk){width:auto !important}   /* date columns size to content so the task column keeps its width */
   @media (max-width:600px){
-    table.cxt .tk{width:117px !important;min-width:117px !important;max-width:117px !important}
+    table.cxt .tk{width:calc(100vw - 202px) !important;min-width:calc(100vw - 202px) !important;max-width:calc(100vw - 202px) !important}   /* leaves room for exactly 3 date columns */
     .grip{font-size:15px;padding:10px 0 10px 4px}
     .tkc .del{padding:2px 4px;font-size:12px}
     .tkc textarea{font-size:12px !important;padding:8px 2px 8px 2px !important;line-height:1.25}
